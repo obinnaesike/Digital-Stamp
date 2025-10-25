@@ -1,0 +1,416 @@
+# SecureDocChain - Digital Document Notarization System
+
+A comprehensive blockchain-based notarization platform built on the Stacks blockchain that provides cryptographic proof of document existence, integrity verification, and timestamped authentication through authorized digital notaries.
+
+## Overview
+
+SecureDocChain enables trustless document verification by recording cryptographic hashes of documents on the blockchain with timestamps and digital signatures from authorized notaries. This creates an immutable audit trail proving when a document existed and who certified it.
+
+## Features
+
+### Core Capabilities
+- **Document Notarization**: Register documents with cryptographic hashes and timestamps
+- **Authorized Notaries**: Role-based access control for certified notaries
+- **Ownership Tracking**: Track document ownership and maintain ownership indexes
+- **Batch Verification**: Verify multiple documents in a single transaction
+- **Document Revocation**: Revoke document certifications when needed
+- **Metadata Management**: Update supplementary document metadata
+- **System Controls**: Emergency pause/resume functionality
+
+### Security Features
+- Cryptographic hash validation (SHA-256, 32 bytes)
+- Digital signature verification (64-65 bytes)
+- Multi-party authorization for revocations
+- Principal-based access control
+- System-wide operational status control
+
+## Contract Architecture
+
+### Data Structures
+
+#### Notarized Document Registry
+Stores complete document records including:
+- Document owner principal
+- Certifying notary principal
+- Notarization timestamp
+- Blockchain height
+- Cryptographic signature
+- Document metadata
+- Revocation status
+- Last update timestamp
+
+#### Certified Notary Registry
+Tracks authorized notaries with:
+- Authorization status
+- Certification timestamp
+- Authorizing principal
+- Total documents notarized
+
+#### Document Ownership Index
+Enables efficient lookup of:
+- Ownership confirmation
+- Registration timestamps
+
+### Constants
+
+#### Error Constants
+- `ERR-UNAUTHORIZED-ACCESS` (u100)
+- `ERR-DOCUMENT-ALREADY-EXISTS` (u101)
+- `ERR-DOCUMENT-NOT-FOUND` (u102)
+- `ERR-INVALID-DOCUMENT-HASH` (u103)
+- `ERR-DOCUMENT-ALREADY-NOTARIZED` (u104)
+- `ERR-INVALID-DIGITAL-SIGNATURE` (u105)
+- `ERR-NOTARY-NOT-AUTHORIZED` (u106)
+- `ERR-CONTRACT-IS-PAUSED` (u107)
+- `ERR-DOCUMENT-IS-REVOKED` (u108)
+
+#### Validation Constants
+- `VALID-HASH-LENGTH`: u32 (32 bytes)
+- `MAX-METADATA-LENGTH`: u256 (256 characters)
+- `MAX-BATCH-SIZE`: u10 (10 documents)
+
+## Public Functions
+
+### Notary Management
+
+#### `register-certified-notary`
+```clarity
+(register-certified-notary (new-notary-principal principal))
+```
+Registers a new authorized notary. Only contract deployer can call.
+
+**Parameters:**
+- `new-notary-principal`: The principal to authorize as a notary
+
+**Returns:** `(response principal uint)`
+
+**Access:** Contract deployer only
+
+---
+
+#### `revoke-notary-certification`
+```clarity
+(revoke-notary-certification (target-notary-principal principal))
+```
+Revokes notary authorization. Only contract deployer can call.
+
+**Parameters:**
+- `target-notary-principal`: The notary principal to revoke
+
+**Returns:** `(response principal uint)`
+
+**Access:** Contract deployer only
+
+### Document Notarization
+
+#### `execute-document-notarization`
+```clarity
+(execute-document-notarization 
+  (document-hash (buff 32))
+  (document-owner-principal principal)
+  (supplementary-metadata (string-utf8 256))
+  (digital-signature (optional (buff 65))))
+```
+Notarizes a document by recording its hash, owner, and metadata on-chain.
+
+**Parameters:**
+- `document-hash`: 32-byte cryptographic hash of the document
+- `document-owner-principal`: Principal who owns the document
+- `supplementary-metadata`: Additional document information (max 256 chars)
+- `digital-signature`: Optional 64-65 byte digital signature
+
+**Returns:** `(response (buff 32) uint)`
+
+**Access:** Authorized notaries only
+
+**Validations:**
+- System must be operational
+- Hash must be exactly 32 bytes
+- Caller must be authorized notary
+- Document must not already exist
+- Metadata must be within length limits
+- Signature must be valid format
+
+---
+
+#### `revoke-document-certification`
+```clarity
+(revoke-document-certification (document-hash (buff 32)))
+```
+Revokes a document's certification status.
+
+**Parameters:**
+- `document-hash`: Hash of the document to revoke
+
+**Returns:** `(response (buff 32) uint)`
+
+**Access:** Document owner, certifying notary, or contract deployer
+
+---
+
+#### `update-document-supplementary-metadata`
+```clarity
+(update-document-supplementary-metadata 
+  (document-hash (buff 32)) 
+  (updated-metadata (string-utf8 256)))
+```
+Updates the metadata for an existing document.
+
+**Parameters:**
+- `document-hash`: Hash of the document
+- `updated-metadata`: New metadata string
+
+**Returns:** `(response (buff 32) uint)`
+
+**Access:** Document owner only
+
+**Requirements:**
+- Document must not be revoked
+- Caller must be document owner
+
+### Document Verification
+
+#### `verify-document-authenticity`
+```clarity
+(verify-document-authenticity (document-hash (buff 32)))
+```
+Verifies a document exists and retrieves its complete record.
+
+**Parameters:**
+- `document-hash`: Hash of the document to verify
+
+**Returns:** `(response {document-record} uint)`
+
+---
+
+#### `batch-verify-document-authenticity`
+```clarity
+(batch-verify-document-authenticity (document-hash-list (list 10 (buff 32))))
+```
+Verifies multiple documents in a single transaction.
+
+**Parameters:**
+- `document-hash-list`: List of up to 10 document hashes
+
+**Returns:** `(response (list 10 (optional {document-record})) uint)`
+
+### Administrative Functions
+
+#### `suspend-system-operations`
+```clarity
+(suspend-system-operations)
+```
+Emergency function to pause all system operations.
+
+**Access:** Contract deployer only
+
+---
+
+#### `resume-system-operations`
+```clarity
+(resume-system-operations)
+```
+Resumes system operations after suspension.
+
+**Access:** Contract deployer only
+
+---
+
+#### `update-contract-version`
+```clarity
+(update-contract-version (new-version-string (string-ascii 10)))
+```
+Updates the contract version identifier.
+
+**Parameters:**
+- `new-version-string`: New version string (max 10 chars)
+
+**Access:** Contract deployer only
+
+## Read-Only Functions
+
+### Document Queries
+
+#### `retrieve-document-record`
+```clarity
+(retrieve-document-record (document-hash (buff 32)))
+```
+Gets the complete record for a document.
+
+---
+
+#### `check-document-ownership-status`
+```clarity
+(check-document-ownership-status (user-principal principal) (document-hash (buff 32)))
+```
+Checks if a principal owns a specific document.
+
+---
+
+#### `retrieve-document-notarization-timestamp`
+```clarity
+(retrieve-document-notarization-timestamp (document-hash (buff 32)))
+```
+Gets the timestamp when a document was notarized.
+
+---
+
+#### `check-document-validity-status`
+```clarity
+(check-document-validity-status (document-hash (buff 32)))
+```
+Checks if a document is valid (not revoked).
+
+### Notary Queries
+
+#### `get-notary-authorization-status`
+```clarity
+(get-notary-authorization-status (notary-principal principal))
+```
+Checks if a principal is an authorized notary.
+
+---
+
+#### `retrieve-notary-profile`
+```clarity
+(retrieve-notary-profile (notary-principal principal))
+```
+Gets complete profile information for a notary.
+
+### System Statistics
+
+#### `get-total-notarized-documents-count`
+```clarity
+(get-total-notarized-documents-count)
+```
+Returns the total number of notarized documents.
+
+---
+
+#### `get-total-certified-notaries-count`
+```clarity
+(get-total-certified-notaries-count)
+```
+Returns the total number of certified notaries.
+
+### System Information
+
+#### `get-contract-deployer-address`
+```clarity
+(get-contract-deployer-address)
+```
+Returns the contract deployer's principal.
+
+---
+
+#### `get-contract-version-info`
+```clarity
+(get-contract-version-info)
+```
+Returns the current contract version.
+
+---
+
+#### `check-system-operational-status`
+```clarity
+(check-system-operational-status)
+```
+Returns whether the system is operational.
+
+## Usage Examples
+
+### Registering a Notary
+
+```clarity
+;; As contract deployer
+(contract-call? .secure-doc-chain register-certified-notary 'ST1PQHQKV0RJXZFY1DGX8MNSNYVE3VGZJSRTPGZGM)
+;; Returns: (ok ST1PQHQKV0RJXZFY1DGX8MNSNYVE3VGZJSRTPGZGM)
+```
+
+### Notarizing a Document
+
+```clarity
+;; As authorized notary
+(contract-call? .secure-doc-chain execute-document-notarization
+  0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef
+  'ST2CY5V39NHDPWSXMW9QDT3HC3GD6Q6XX4CFRK9AG
+  u"Medical Record - Patient #12345"
+  (some 0x304402...)) ;; Optional signature
+;; Returns: (ok 0x1234...)
+```
+
+### Verifying a Document
+
+```clarity
+;; Anyone can verify
+(contract-call? .secure-doc-chain verify-document-authenticity
+  0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef)
+;; Returns: (ok {document-owner: ..., certifying-notary: ..., ...})
+```
+
+### Revoking a Document
+
+```clarity
+;; As document owner, notary, or deployer
+(contract-call? .secure-doc-chain revoke-document-certification
+  0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef)
+;; Returns: (ok 0x1234...)
+```
+
+### Batch Verification
+
+```clarity
+;; Verify multiple documents at once
+(contract-call? .secure-doc-chain batch-verify-document-authenticity
+  (list 
+    0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef
+    0xabcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890
+  ))
+;; Returns: (ok (list (some {...}) (some {...})))
+```
+
+## Security Considerations
+
+### Access Control
+- **Contract Deployer**: Has full administrative control including notary management and system pause/resume
+- **Authorized Notaries**: Can notarize documents and revoke their own certifications
+- **Document Owners**: Can update metadata and revoke their documents
+- **Public**: Can verify and query document information
+
+### Hash Security
+- All document hashes must be exactly 32 bytes (SHA-256 compatible)
+- Hashes provide cryptographic proof without exposing document content
+- Original documents are never stored on-chain
+
+### Digital Signatures
+- Optional 64-65 byte signatures provide additional authentication
+- Signature validation ensures proper format
+- Signatures are stored immutably with the document record
+
+### System Safety
+- Emergency pause functionality prevents operations during incidents
+- Revocation system allows invalidating compromised documents
+- Multi-party authorization for document revocations adds security layer
+
+## Best Practices
+
+### For Document Owners
+1. Use SHA-256 or equivalent 32-byte hashes
+2. Keep original documents secure offline
+3. Store document hashes for future verification
+4. Update metadata only when necessary
+5. Revoke documents immediately if compromised
+
+### For Notaries
+1. Verify document authenticity before notarization
+2. Include meaningful metadata for context
+3. Use digital signatures when possible
+4. Track notarized documents off-chain
+5. Report suspicious activity to contract deployer
+
+### For System Administrators
+1. Carefully vet notaries before authorization
+2. Monitor system for unusual activity
+3. Use pause functionality only for emergencies
+4. Maintain version control for upgrades
+5. Document all administrative actions
